@@ -1,0 +1,38 @@
+name: Проверка магазина
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Дополнительный запуск Qwen на CPU
+        options: [offline, single, loop, rag]
+        default: offline
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v
+      - run: python verify.py
+      - if: inputs.mode != 'offline'
+        run: |
+          python -m pip install torch==2.8.0 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r requirements.txt
+          python evaluate.py --mode "$MODE"
+          python verify.py runs --live "$MODE"
+      - if: inputs.mode != 'offline'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qwen-${{ inputs.mode }}
+          path: runs/*.jsonl
+          if-no-files-found: error
